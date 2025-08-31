@@ -3,7 +3,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
-import { useImportCSV, useExportCSV } from "@/hooks/use-installments";
+import { useImportCSV, useExportCSV, useDownloadTemplate } from "@/hooks/use-installments";
 import { toast } from "@/hooks/use-toast";
 import {
   Select,
@@ -37,6 +37,7 @@ export default function Toolbar({
 }: ToolbarProps) {
   const importMutation = useImportCSV();
   const exportMutation = useExportCSV();
+  const templateMutation = useDownloadTemplate();
 
   const handleImport = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -86,6 +87,30 @@ export default function Toolbar({
       toast({
         title: "Export failed",
         description: "Failed to export installments. Please try again.",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleDownloadTemplate = async () => {
+    try {
+      const blob = await templateMutation.mutateAsync();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'installments_template.csv';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      toast({
+        title: "Template downloaded",
+        description: "CSV template has been downloaded successfully.",
+      });
+    } catch (error) {
+      toast({
+        title: "Download failed",
+        description: "Failed to download template. Please try again.",
         variant: "destructive",
       });
     }
@@ -188,6 +213,17 @@ export default function Toolbar({
           </div>
           
           <div className="flex gap-2">
+            <Button 
+              variant="ghost" 
+              size="sm" 
+              onClick={handleDownloadTemplate}
+              disabled={templateMutation.isPending}
+              data-testid="button-download-template"
+            >
+              <Download className="h-4 w-4 mr-2" />
+              <span className="hidden sm:inline">Template</span>
+            </Button>
+            
             <label className="cursor-pointer">
               <Button variant="secondary" size="sm" asChild>
                 <span data-testid="button-import">

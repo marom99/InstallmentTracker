@@ -114,6 +114,18 @@ export function useExportCSV() {
   });
 }
 
+export function useDownloadTemplate() {
+  return useMutation({
+    mutationFn: async () => {
+      const response = await fetch('/api/installments/template');
+      if (!response.ok) {
+        throw new Error('Template download failed');
+      }
+      return response.blob();
+    },
+  });
+}
+
 export function usePayInstallments() {
   const queryClient = useQueryClient();
   

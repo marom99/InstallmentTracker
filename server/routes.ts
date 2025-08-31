@@ -226,6 +226,37 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Download CSV template
+  app.get("/api/installments/template", async (req, res) => {
+    try {
+      const headers = [
+        "bank",
+        "transaction", 
+        "monthlyPayment",
+        "monthsPaid",
+        "totalMonths",
+        "note"
+      ];
+      
+      const sampleData = [
+        ["Mandiri", "Car Loan", "2500000", "12", "36", "Monthly car payment"],
+        ["BRI", "Mortgage Payment", "5000000", "24", "240", "Home mortgage"], 
+        ["BCA", "Personal Loan", "1000000", "6", "24", "Emergency fund loan"]
+      ];
+      
+      const csvContent = [
+        headers.join(','),
+        ...sampleData.map(row => row.map(cell => `"${cell}"`).join(','))
+      ].join('\n');
+      
+      res.setHeader('Content-Type', 'text/csv');
+      res.setHeader('Content-Disposition', 'attachment; filename="installments_template.csv"');
+      res.send(csvContent);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to generate template" });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }
