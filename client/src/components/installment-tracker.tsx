@@ -1,7 +1,12 @@
 import { useState, useMemo } from "react";
-import { useInstallments } from "@/hooks/use-installments";
+import { useInstallments, usePayInstallment, useDeleteInstallment } from "@/hooks/use-installments";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
 import InstallmentCard from "./installment-card";
 import InstallmentForm from "./installment-form";
 import InsightsDashboard from "./insights-dashboard";
@@ -10,10 +15,12 @@ import BulkActions from "./bulk-actions";
 import { formatIDR, calculateInstallmentMetrics } from "@/lib/installment-utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { AlertCircle, Wallet, CreditCard, PiggyBank, TrendingUp } from "lucide-react";
+import { AlertCircle, Wallet, CreditCard, PiggyBank, TrendingUp, Edit, Trash2, DollarSign } from "lucide-react";
 
 export default function InstallmentTracker() {
   const { data: installments, isLoading, error } = useInstallments();
+  const payMutation = usePayInstallment();
+  const deleteMutation = useDeleteInstallment();
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [showForm, setShowForm] = useState(false);
   const [editingInstallment, setEditingInstallment] = useState(null);
@@ -143,6 +150,25 @@ export default function InstallmentTracker() {
 
   const handleSelectAll = (selected: boolean) => {
     setSelectedIds(selected ? filteredAndSortedInstallments.map(i => i.id) : []);
+  };
+
+  const handlePayInstallment = async (id: string) => {
+    try {
+      await payMutation.mutateAsync(id);
+    } catch (error) {
+      console.error("Failed to pay installment:", error);
+    }
+  };
+
+  const handleDeleteInstallment = async (id: string) => {
+    if (!confirm("Are you sure you want to delete this installment?")) {
+      return;
+    }
+    try {
+      await deleteMutation.mutateAsync(id);
+    } catch (error) {
+      console.error("Failed to delete installment:", error);
+    }
   };
 
   if (error) {
@@ -295,12 +321,16 @@ export default function InstallmentTracker() {
             </div>
 
             {isLoading ? (
-              <div className="space-y-4">
-                {Array.from({ length: 3 }).map((_, i) => (
-                  <Skeleton key={i} className="h-40 w-full" />
-                ))}
-              </div>
-            ) : groupedInstallments.length === 0 ? (
+              <Card>
+                <CardContent className="p-4">
+                  <div className="space-y-4">
+                    {Array.from({ length: 5 }).map((_, i) => (
+                      <Skeleton key={i} className="h-16 w-full" />
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            ) : filteredAndSortedInstallments.length === 0 ? (
               <Card>
                 <CardContent className="p-8 text-center text-muted-foreground">
                   <CreditCard className="h-12 w-12 mx-auto mb-4 opacity-50" />
@@ -313,35 +343,118 @@ export default function InstallmentTracker() {
                 </CardContent>
               </Card>
             ) : (
-              groupedInstallments.map(([bank, bankInstallments]) => (
-                <div key={bank} className="space-y-3">
-                  <div className="flex items-center gap-3 py-2">
-                    <div className="w-8 h-8 bg-primary/10 rounded-lg flex items-center justify-center">
-                      <CreditCard className="h-4 w-4 text-primary" />
-                    </div>
-                    <h3 className="font-medium">{bank}</h3>
-                    <span className="text-sm text-muted-foreground">
-                      {bankInstallments.length} installments • {formatIDR(
-                        bankInstallments
-                          .filter(i => i.monthsPaid < i.totalMonths)
-                          .reduce((sum, i) => sum + i.monthlyPayment, 0)
-                      )}/month
-                    </span>
-                  </div>
-
-                  <div className="space-y-3">
-                    {bankInstallments.map((installment) => (
-                      <InstallmentCard
-                        key={installment.id}
-                        installment={installment}
-                        isSelected={selectedIds.includes(installment.id)}
-                        onSelect={(selected) => handleSelectInstallment(installment.id, selected)}
-                        onEdit={() => handleEdit(installment)}
-                      />
-                    ))}
-                  </div>
-                </div>
-              ))
+              <Card>
+                <CardContent className="p-0">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead className="w-12">
+                          <Checkbox
+                            checked={selectedIds.length === filteredAndSortedInstallments.length && filteredAndSortedInstallments.length > 0}
+                            onCheckedChange={handleSelectAll}
+                            data-testid="checkbox-select-all"
+                          />
+                        </TableHead>
+                        <TableHead>Transaction</TableHead>
+                        <TableHead>Bank</TableHead>
+                        <TableHead>Monthly Payment</TableHead>
+                        <TableHead>Progress</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead className="text-right">Actions</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {filteredAndSortedInstallments.map((installment) => {
+                        const isCompleted = installment.monthsPaid >= installment.totalMonths;
+                        const progress = Math.round((installment.monthsPaid / installment.totalMonths) * 100);
+                        const monthsLeft = Math.max(0, installment.totalMonths - installment.monthsPaid);
+                        
+                        return (
+                          <TableRow key={installment.id} className="hover:bg-muted/50">
+                            <TableCell>
+                              <Checkbox
+                                checked={selectedIds.includes(installment.id)}
+                                onCheckedChange={(checked) => handleSelectInstallment(installment.id, !!checked)}
+                                data-testid={`checkbox-installment-${installment.id}`}
+                              />
+                            </TableCell>
+                            <TableCell>
+                              <div className="space-y-1">
+                                <p className="font-medium">{installment.transaction}</p>
+                                {installment.note && (
+                                  <p className="text-sm text-muted-foreground">{installment.note}</p>
+                                )}
+                              </div>
+                            </TableCell>
+                            <TableCell>
+                              <Badge variant="outline">{installment.bank}</Badge>
+                            </TableCell>
+                            <TableCell className="font-medium">
+                              {formatIDR(installment.monthlyPayment)}
+                            </TableCell>
+                            <TableCell>
+                              <div className="space-y-2">
+                                <div className="flex items-center gap-2">
+                                  <Progress value={progress} className="flex-1" />
+                                  <span className="text-sm text-muted-foreground min-w-12">
+                                    {progress}%
+                                  </span>
+                                </div>
+                                <p className="text-xs text-muted-foreground">
+                                  {installment.monthsPaid} of {installment.totalMonths} months
+                                  {!isCompleted && ` • ${monthsLeft} left`}
+                                </p>
+                              </div>
+                            </TableCell>
+                            <TableCell>
+                              <Badge 
+                                variant={isCompleted ? "default" : monthsLeft <= 1 ? "destructive" : "secondary"}
+                              >
+                                {isCompleted ? "Completed" : monthsLeft <= 1 ? "Due Soon" : "Active"}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <div className="flex items-center gap-1 justify-end">
+                                {!isCompleted && (
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() => handlePayInstallment(installment.id)}
+                                    disabled={payMutation.isPending}
+                                    className="h-8 w-8 p-0 text-green-600 hover:text-green-700 hover:bg-green-50"
+                                    data-testid={`button-pay-${installment.id}`}
+                                  >
+                                    <DollarSign className="h-4 w-4" />
+                                  </Button>
+                                )}
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() => handleEdit(installment)}
+                                  className="h-8 w-8 p-0 text-blue-600 hover:text-blue-700 hover:bg-blue-50"
+                                  data-testid={`button-edit-${installment.id}`}
+                                >
+                                  <Edit className="h-4 w-4" />
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() => handleDeleteInstallment(installment.id)}
+                                  disabled={deleteMutation.isPending}
+                                  className="h-8 w-8 p-0 text-red-600 hover:text-red-700 hover:bg-red-50"
+                                  data-testid={`button-delete-${installment.id}`}
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </Button>
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                </CardContent>
+              </Card>
             )}
           </section>
         </TabsContent>
